@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>知识库管理 - 淘宝智能客服</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#f5f5f5;padding:20px}
+h1{font-size:20px;margin-bottom:16px;color:#333}
+.section{background:#fff;border-radius:8px;padding:16px;margin-bottom:16px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.section h2{font-size:16px;margin-bottom:12px;color:#ff5000}
+label{display:block;font-size:13px;color:#666;margin-bottom:4px}
+input,textarea{width:100%;padding:8px 10px;border:1px solid #ddd;border-radius:4px;font-size:13px;margin-bottom:8px;font-family:inherit}
+textarea{height:80px;resize:vertical}
+button{background:#ff5000;color:#fff;border:none;border-radius:4px;padding:8px 16px;font-size:13px;cursor:pointer}
+button:hover{opacity:.9}
+button.green{background:#4caf50}
+button.gray{background:#999}
+button.small{padding:4px 10px;font-size:12px}
+.faq-list,.learn-list{display:flex;flex-direction:column;gap:8px}
+.faq-item,.learn-item{background:#fafafa;border:1px solid #eee;border-radius:4px;padding:10px}
+.faq-item .q{font-weight:600;font-size:13px}
+.faq-item .a{font-size:13px;color:#666;margin-top:4px}
+.learn-item .meta{font-size:11px;color:#999;margin-bottom:4px}
+.learn-item .question{font-size:13px;font-weight:600;color:#333;margin-bottom:4px}
+.learn-item .context{font-size:12px;color:#999;margin-bottom:8px;max-height:60px;overflow-y:auto;background:#f9f9f9;padding:4px 8px;border-radius:3px}
+.learn-item .answer-box{width:100%;height:60px;margin-bottom:4px;font-size:12px}
+.learn-item .actions{display:flex;gap:6px}
+.learn-item.approved{border-left:3px solid #4caf50}
+.learn-item.rejected{border-left:3px solid #f44336;opacity:.7}
+.status{font-size:11px;padding:1px 8px;border-radius:10px;display:inline-block}
+.status.pending{background:#fff3e0;color:#e65100}
+.status.approved{background:#e8f5e9;color:#2e7d32}
+.status.rejected{background:#ffebee;color:#c62828}
+.tabs{display:flex;gap:8px;margin-bottom:16px}
+.tab{padding:8px 20px;border-radius:20px;font-size:13px;cursor:pointer;background:#e0e0e0;color:#666;border:none}
+.tab.active{background:#ff5000;color:#fff}
+.tab .badge{background:#fff;color:#ff5000;border-radius:10px;padding:1px 6px;font-size:11px;margin-left:4px}
+.flash{position:fixed;top:16px;right:16px;background:#4caf50;color:#fff;padding:10px 16px;border-radius:4px;font-size:13px;z-index:99;animation:fadeOut 2s forwards}
+@keyframes fadeOut{0%,70%{opacity:1}100%{opacity:0}}
+</style>
+</head>
+<body>
+<h1>🛠 知识库管理后台</h1>
+<div id="flash"></div>
+
+<!-- ========== Tab 切换 ========== -->
+<div class="tabs">
+  <button class="tab active" onclick="switchTab('faq')">📝 FAQ 管理</button>
+  <button class="tab" onclick="switchTab('learn')">🧠 持续学习 <span class="badge" id="pendingBadge">0</span></button>
+</div>
+
+<!-- ========== FAQ 面板 ========== -->
+<div id="faqPanel">
+  <div class="section">
+    <h2>新增 FAQ</h2>
+    <label>问题</label>
+    <input type="text" id="faqQ" placeholder="如：如何修改收货地址？">
+    <label>回答</label>
+    <textarea id="faqA" placeholder="如：未发货订单可以在订单详情页修改……"></textarea>
+    <button onclick="addFaq()">添加 FAQ</button>
+  </div>
+
+  <div class="section">
+    <h2>当前 FAQ 列表</h2>
+    <div class="faq-list" id="faqList"></div>
+  </div>
+
+  <div class="section">
+    <h2>完整配置 (YAML 格式)</h2>
+    <label>直接编辑店铺知识库（修改后点保存）</label>
+    <textarea id="configEditor" style="height:400px;font-family:monospace;font-size:12px"></textarea>
+    <button onclick="saveConfig()">保存配置</button>
+  </div>
+</div>
+
+<!-- ========== 持续学习面板 ========== -->
+<div id="learnPanel" style="display:none">
+  <div class="section">
+    <h2>待审核 💡</h2>
+    <p style="font-size:12px;color:#999;margin-bottom:12px">
+      以下问题是机器无法解答、转交给人工的。填写正确答案后批准，知识库就能学会处理类似问题。
+    </p>
+    <div class="learn-list" id="pendingList"></div>
+  </div>
+
+  <div class="section">
+    <h2>已批准 ✅</h2>
+    <div class="learn-list" id="approvedList"></div>
+  </div>
+
+  <div class="section">
+    <h2>已驳回 ❌</h2>
+    <div class="learn-list" id="rejectedList"></div>
+  </div>
+</div>
+
+<script>
+// ========== Tab 切换 ==========
+function switchTab(tab) {
+  document.getElementById('faqPanel').style.display = tab === 'faq' ? 'block' : 'none';
+  document.getElementById('learnPanel').style.display = tab === 'learn' ? 'block' : 'none';
+  document.querySelectorAll('.tab').forEach(function(t,i){
+    t.classList.toggle('active', (tab==='faq' && i===0) || (tab==='learn' && i===1));
+  });
+  if (tab === 'learn') loadLearnings();
+  if (tab === 'faq') loadConfig();
+}
+
+// ========== FAQ ==========
+async function loadConfig() {
+  var resp = await fetch('/api/kb/config');
+  var data = await resp.json();
+  document.getElementById('configEditor').value = jsToYaml(data);
+  renderFaq(data.faq || []);
+}
+function jsToYaml(obj, indent) {
+  indent = indent || 0;
+  var lines = [], sp = '  '.repeat(indent);
+  for (var k in obj) {
+    var v = obj[k];
+    if (Array.isArray(v)) {
+      lines.push(sp + k + ':');
+      for (var i=0; i<v.length; i++) {
+        var item = v[i];
+        if (typeof item === 'object') {
+          lines.push(sp + '  - ' + 'question: "' + (item.question||'') + '"');
+          lines.push(sp + '    ' + 'answer: "' + (item.answer||'') + '"');
+        } else lines.push(sp + '  - ' + item);
+      }
+    } else if (typeof v === 'object' && v !== null) {
+      lines.push(sp + k + ':');
+      lines.push(jsToYaml(v, indent + 1));
+    } else {
+      lines.push(sp + k + ': ' + JSON.stringify(v));
+    }
+  }
+  return lines.join('\n');
+}
+function renderFaq(faq) {
+  var el = document.getElementById('faqList');
+  el.innerHTML = faq.map(function(f) {
+    return '<div class="faq-item"><div class="q">Q: ' + esc(f.question) + '</div><div class="a">A: ' + esc(f.answer) + '</div></div>';
+  }).join('');
+}
+function esc(s) { var e = document.createElement('div'); e.textContent = s; return e.innerHTML; }
+function flash(msg) {
+  var f = document.getElementById('flash');
+  f.textContent = msg;
+  f.style.animation = 'none';
+  f.offsetHeight;
+  f.style.animation = 'fadeOut 2s forwards';
+}
+async function addFaq() {
+  var q = document.getElementById('faqQ').value.trim();
+  var a = document.getElementById('faqA').value.trim();
+  if (!q || !a) return alert('请填写问题和回答');
+  await fetch('/api/kb/faq', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({question: q, answer: a})
+  });
+  document.getElementById('faqQ').value = '';
+  document.getElementById('faqA').value = '';
+  flash('FAQ 已添加');
+  loadConfig();
+}
+async function saveConfig() {
+  var yamlText = document.getElementById('configEditor').value;
+  var config = parseSimpleYaml(yamlText);
+  await fetch('/api/kb/config', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(config)
+  });
+  flash('配置已保存，知识库已更新');
+  loadConfig();
+}
+function parseSimpleYaml(text) {
+  var obj = {};
+  var lines = text.split('\n');
+  var currentKey = '';
+  var inFaq = false, faqItem = {};
+  var faq = [];
+  for (var i=0; i<lines.length; i++) {
+    var line = lines[i];
+    var trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('#')) continue;
+    if (trimmed.startsWith('- question:')) {
+      inFaq = true;
+      faqItem = {question: trimmed.split('"')[1] || ''};
+    } else if (inFaq && trimmed.startsWith('answer:')) {
+      faqItem.answer = trimmed.split('"')[1] || '';
+      faq.push(faqItem);
+      faqItem = {};
+    } else if (trimmed.startsWith('- ')) {
+      inFaq = false;
+    } else if (trimmed.includes(':')) {
+      inFaq = false;
+      var parts = trimmed.split(':');
+      var key = parts[0].trim();
+      var val = parts.slice(1).join(':').trim().replace(/^"|"$/g, '');
+      if (val === 'true') val = true;
+      else if (val === 'false') val = false;
+      obj[key] = val;
+    }
+  }
+  if (faq.length) obj.faq = faq;
+  return obj;
+}
+
+// ========== 持续学习 ==========
+async function loadLearnings() {
+  var resp = await fetch('/api/learn/all');
+  var data = await resp.json();
+  var items = data.items || [];
+
+  var pending = items.filter(function(r){return r.status==='pending'});
+  var approved = items.filter(function(r){return r.status==='approved'});
+  var rejected = items.filter(function(r){return r.status==='rejected'});
+
+  document.getElementById('pendingBadge').textContent = pending.length;
+  document.getElementById('pendingList').innerHTML = renderLearnItems(pending, 'pending');
+  document.getElementById('approvedList').innerHTML = renderLearnItems(approved, 'approved');
+  document.getElementById('rejectedList').innerHTML = renderLearnItems(rejected, 'rejected');
+}
+
+function renderLearnItems(items, status) {
+  if (!items.length) return '<div style="color:#999;font-size:13px;padding:12px 0">暂无记录</div>';
+  return items.map(function(r){
+    var ts = r.created_at || '';
+    var intentTag = r.intent ? ' [' + r.intent + ']' : '';
+    var html = '<div class="learn-item ' + status + '">';
+    html += '<div class="meta">' + esc(ts) + intentTag + ' <span class="status ' + status + '">' + statusText(status) + '</span></div>';
+    html += '<div class="question">❓ ' + esc(r.question) + '</div>';
+    if (r.context) html += '<div class="context">上下文：' + esc(r.context) + '</div>';
+    if (status === 'pending') {
+      html += '<textarea class="answer-box" id="ans-' + r.id + '" placeholder="输入正确答案……">' + esc(r.answer||'') + '</textarea>';
+      html += '<div class="actions">';
+      html += '<button class="green small" onclick="saveAndApprove(\'' + r.id + '\')">✅ 保存并批准</button>';
+      html += '<button class="gray small" onclick="rejectLearn(\'' + r.id + '\')">❌ 驳回</button>';
+      html += '</div>';
+    } else {
+      html += '<div id="ans-display-' + r.id + '" style="font-size:13px;color:#666;margin-top:4px">✅ 答案：' + esc(r.answer || '(无)') + '</div>';
+      html += '<textarea class="answer-box" id="ans-' + r.id + '" style="display:none;margin-top:4px">' + esc(r.answer||'') + '</textarea>';
+      if (r.approved_at) html += '<div style="font-size:11px;color:#999">批准于：' + esc(r.approved_at) + '</div>';
+      html += '<div class="actions" style="margin-top:6px">';
+      html += '<button class="gray small" id="edit-btn-' + r.id + '" onclick="editApproved(\'' + r.id + '\')">✏️ 编辑答案</button>';
+      html += '<button class="green small" id="save-btn-' + r.id + '" style="display:none" onclick="saveApproved(\'' + r.id + '\')">💾 保存</button>';
+      html += '<button class="gray small" id="cancel-btn-' + r.id + '" style="display:none" onclick="cancelEdit(\'' + r.id + '\', \'' + esc(r.answer||'') + '\')">取消</button>';
+      html += '</div>';
+    }
+    html += '</div>';
+    return html;
+  }).join('');
+}
+
+function statusText(s) {
+  if (s === 'pending') return '待审核';
+  if (s === 'approved') return '已批准';
+  if (s === 'rejected') return '已驳回';
+  return s;
+}
+
+async function saveAndApprove(id) {
+  var answer = document.getElementById('ans-' + id).value.trim();
+  if (!answer) return alert('请先填写答案');
+  // 先保存答案
+  var r1 = await fetch('/api/learn/' + id + '/answer', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({answer: answer})
+  });
+  var d1 = await r1.json();
+  if (!d1.ok) return alert('保存失败: ' + d1.error);
+  // 再批准
+  var r2 = await fetch('/api/learn/' + id + '/approve', {method: 'POST'});
+  var d2 = await r2.json();
+  if (d2.ok) {
+    flash('✅ 已批准并写入知识库！下次类似问题机器就能自动回答了');
+    loadLearnings();
+  } else {
+    alert('批准失败: ' + d2.error);
+  }
+}
+
+async function rejectLearn(id) {
+  if (!confirm('确定驳回这条学习记录？')) return;
+  var resp = await fetch('/api/learn/' + id + '/reject', {method: 'POST'});
+  var data = await resp.json();
+  if (data.ok) {
+    flash('已驳回');
+    loadLearnings();
+  } else {
+    alert('操作失败: ' + data.error);
+  }
+}
+
+function editApproved(id) {
+  // 隐藏显示，显示编辑框
+  document.getElementById('ans-display-' + id).style.display = 'none';
+  document.getElementById('ans-' + id).style.display = 'block';
+  document.getElementById('edit-btn-' + id).style.display = 'none';
+  document.getElementById('save-btn-' + id).style.display = 'inline-block';
+  document.getElementById('cancel-btn-' + id).style.display = 'inline-block';
+}
+
+function cancelEdit(id, oldAnswer) {
+  document.getElementById('ans-' + id).value = oldAnswer;
+  document.getElementById('ans-display-' + id).style.display = 'block';
+  document.getElementById('ans-' + id).style.display = 'none';
+  document.getElementById('edit-btn-' + id).style.display = 'inline-block';
+  document.getElementById('save-btn-' + id).style.display = 'none';
+  document.getElementById('cancel-btn-' + id).style.display = 'none';
+}
+
+async function saveApproved(id) {
+  var newAnswer = document.getElementById('ans-' + id).value.trim();
+  if (!newAnswer) return alert('请填写答案');
+  // 更新答案
+  var r1 = await fetch('/api/learn/' + id + '/answer', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({answer: newAnswer})
+  });
+  var d1 = await r1.json();
+  if (!d1.ok) return alert('保存失败: ' + d1.error);
+  // 如果已批准，同步更新 FAQ 知识库
+  var resp = await fetch('/api/learn/' + id + '/approve', {method: 'POST'});
+  var data = await resp.json();
+  if (data.ok) {
+    flash('✅ 答案已更新，知识库已同步');
+  } else {
+    flash('⚠️ 答案已保存，但知识库同步失败: ' + (data.error || ''));
+  }
+  loadLearnings();
+}
+
+// ========== 初始化 ==========
+loadConfig();
+</script>
+</body>
+</html>

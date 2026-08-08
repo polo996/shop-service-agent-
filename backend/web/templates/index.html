@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>淘宝智能客服</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#f5f5f5;height:100vh;display:flex;flex-direction:column}
+.header{background:#ff5000;color:#fff;padding:12px 16px;display:flex;align-items:center;gap:12px;box-shadow:0 2px 8px rgba(0,0,0,.1)}
+.header h1{font-size:18px;font-weight:600}
+.header .status{font-size:12px;opacity:.85;margin-left:auto}
+.chat-container{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:12px}
+.message{display:flex;gap:8px;max-width:85%;animation:fadeIn .3s}
+.message.user{align-self:flex-end;flex-direction:row-reverse}
+.message.assistant{align-self:flex-start}
+.message .avatar{width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:16px;flex-shrink:0}
+.message.user .avatar{background:#ff5000;color:#fff}
+.message.assistant .avatar{background:#e8e8e8;color:#ff5000}
+.message-content{background:#fff;padding:10px 14px;border-radius:12px;box-shadow:0 1px 3px rgba(0,0,0,.08);font-size:14px;line-height:1.6;word-break:break-word}
+.message.user .message-content{background:#ff5000;color:#fff}
+.message-body p{white-space:pre-wrap}
+.agent-info{font-size:11px;color:#999;margin-bottom:6px}
+.message.user .agent-info{color:rgba(255,255,255,.7)}
+.typing-indicator{display:flex;gap:4px;padding:8px 14px;align-items:center}
+.typing-indicator span{width:8px;height:8px;border-radius:50%;background:#bbb;animation:bounce 1.4s infinite}
+.typing-indicator span:nth-child(2){animation-delay:.2s}
+.typing-indicator span:nth-child(3){animation-delay:.4s}
+@keyframes bounce{0%,60%,100%{transform:translateY(0)}30%{transform:translateY(-6px)}}
+@keyframes fadeIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+.composer{background:#fff;padding:12px 16px;border-top:1px solid #eee;display:flex;gap:8px}
+.composer input{flex:1;padding:10px 14px;border:1px solid #e0e0e0;border-radius:20px;font-size:14px;outline:none}
+.composer input:focus{border-color:#ff5000}
+.composer button{background:#ff5000;color:#fff;border:none;border-radius:20px;padding:10px 20px;font-size:14px;cursor:pointer}
+.composer button:disabled{opacity:.5;cursor:not-allowed}
+.quick-actions{display:flex;gap:6px;padding:0 16px 8px;flex-wrap:wrap}
+.quick-actions button{background:#fff;border:1px solid #e0e0e0;border-radius:16px;padding:6px 14px;font-size:12px;color:#666;cursor:pointer}
+.quick-actions button:hover{border-color:#ff5000;color:#ff5000}
+.empty-state{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#bbb;gap:12px;text-align:center;padding:20px}
+</style>
+</head>
+<body>
+
+<div class="header">
+  <span style="font-size:24px">🤖</span>
+  <h1>淘宝智能客服</h1>
+  <span class="status" id="statusDot">● 在线</span>
+</div>
+
+<div class="chat-container" id="chatContainer">
+  <div class="empty-state" id="emptyState">
+    <div style="font-size:48px">🤖</div>
+    <div style="font-size:16px;font-weight:600">您好，我是智能客服小智</div>
+    <div style="font-size:13px;max-width:280px">可以帮您查询商品、订单物流、退换货等问题<br>发送「人工」可转接人工客服</div>
+    <div class="quick-actions" style="justify-content:center;margin-top:8px">
+      <button onclick="sendQuick('推荐热卖商品')">🔥 热卖推荐</button>
+      <button onclick="sendQuick('查询订单物流')">📦 查物流</button>
+      <button onclick="sendQuick('如何退货退款')">↩ 退货退款</button>
+      <button onclick="sendQuick('人工客服')">👩‍💼 转人工</button>
+    </div>
+  </div>
+</div>
+
+<div class="composer">
+  <input type="text" id="msgInput" placeholder="输入您的问题..." onkeydown="if(event.key==='Enter')sendMessage()">
+  <button id="sendBtn" onclick="sendMessage()">发送</button>
+</div>
+
+<script>
+let isTyping = false, streamBubble = null, agentName = '', queryType = '';
+
+// ---- 快捷发送 ----
+function sendQuick(text) {
+  document.getElementById('msgInput').value = text;
+  sendMessage();
+}
+
+// ---- 空状态 ----
+function hideEmptyState() {
+  var el = document.getElementById('emptyState');
+  if (el) el.style.display = 'none';
+}
+
+// ---- 消息气泡 ----
+function addMessage(role, content) {
+  hideEmptyState();
+  var c = document.getElementById('chatContainer');
+  var d = document.createElement('div');
+  d.className = 'message ' + role;
+  d.innerHTML =
+    '<div class="avatar">' + (role === 'user' ? '我' : '🤖') + '</div>' +
+    '<div class="message-content"><div class="message-body"><p>' + escapeHtml(content) + '</p></div></div>';
+  c.appendChild(d);
+  c.scrollTop = c.scrollHeight;
+  return d;
+}
+
+function getOrCreateStreamBubble() {
+  var last = document.querySelector('.message.assistant:last-child');
+  if (last && last.classList.contains('streaming')) return last;
+  hideEmptyState();
+  var c = document.getElementById('chatContainer');
+  var d = document.createElement('div');
+  d.className = 'message assistant streaming';
+  d.innerHTML =
+    '<div class="avatar">🤖</div>' +
+    '<div class="message-content"><div class="message-body"><p></p></div></div>';
+  c.appendChild(d);
+  return d;
+}
+
+function appendToken(bubble, token) {
+  var p = bubble.querySelector('.message-body p');
+  if (p) p.textContent += token;
+  var c = document.getElementById('chatContainer');
+  c.scrollTop = c.scrollHeight;
+}
+
+function finalizeBubble(bubble, agent, qtype) {
+  bubble.classList.remove('streaming');
+  if (agent || qtype) {
+    var info = document.createElement('div');
+    info.className = 'agent-info';
+    info.textContent = '[ ' + (agent || '智能客服') + ' ]';
+    bubble.querySelector('.message-content').insertBefore(info, bubble.querySelector('.message-content').firstChild);
+  }
+}
+
+function showTyping() {
+  hideEmptyState();
+  var c = document.getElementById('chatContainer');
+  var d = document.createElement('div');
+  d.className = 'message assistant';
+  d.id = 'typingBubble';
+  d.innerHTML =
+    '<div class="avatar">🤖</div>' +
+    '<div class="message-content typing-indicator"><span></span><span></span><span></span></div>';
+  c.appendChild(d);
+  c.scrollTop = c.scrollHeight;
+}
+
+function hideTyping() {
+  var el = document.getElementById('typingBubble');
+  if (el) el.remove();
+}
+
+function escapeHtml(s) {
+  var e = document.createElement('div');
+  e.textContent = s;
+  return e.innerHTML;
+}
+
+// ---- 核心：流式聊天 ----
+async function sendMessage() {
+  var input = document.getElementById('msgInput');
+  var msg = input.value.trim();
+  if (!msg || isTyping) return;
+
+  addMessage('user', msg);
+  input.value = '';
+  isTyping = true;
+  document.getElementById('sendBtn').disabled = true;
+  showTyping();
+  streamBubble = null;
+  agentName = '';
+  queryType = '';
+  var hasContent = false;
+
+  try {
+    var resp = await fetch('/api/chat/stream', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({message: msg, session_id: 'web_' + Date.now()})
+    });
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+
+    var reader = resp.body.getReader();
+    var decoder = new TextDecoder();
+    var buf = '';
+
+    while (true) {
+      var {done, value} = await reader.read();
+      if (done) break;
+      buf += decoder.decode(value, {stream: true});
+      var lines = buf.split('\n');
+      buf = lines.pop() || '';
+      for (var l of lines) {
+        var t = l.trim();
+        if (!t.startsWith('data: ')) continue;
+        var ds = t.slice(6);
+        if (ds === '[DONE]') continue;
+        try {
+          var p = JSON.parse(ds);
+          if (p.error) { addMessage('assistant', '系统错误: ' + p.error); continue; }
+          if (p.type === 'token') {
+            if (!streamBubble) { hideTyping(); streamBubble = getOrCreateStreamBubble(); }
+            appendToken(streamBubble, p.content);
+            hasContent = true;
+          } else if (p.type === 'done') {
+            agentName = p.agent || '';
+            queryType = p.query_type || '';
+          }
+        } catch(e) {}
+      }
+    }
+    if (streamBubble && hasContent) finalizeBubble(streamBubble, agentName, queryType);
+    else if (!hasContent) addMessage('assistant', '抱歉，系统返回了空响应，请稍后重试。');
+  } catch(e) {
+    console.error(e);
+    if (streamBubble && hasContent) finalizeBubble(streamBubble, agentName, queryType);
+    else addMessage('assistant', '网络连接出现问题，请稍后重试。');
+  } finally {
+    hideTyping();
+    isTyping = false;
+    document.getElementById('sendBtn').disabled = false;
+  }
+}
+</script>
+</body>
+</html>

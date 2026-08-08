@@ -1,0 +1,36 @@
+# 环境变量 - 含 API Key，绝对不能提交
+.env
+
+# ChromaDB 向量数据库（本地索引文件）
+chroma_db/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# 上传文件
+uploads/
+
+# Node / Vue
+node_modules/
+frontend/dist/
+
+# 系统文件
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# 知识库持久化
+*.json
+!package.json
+!package-lock.json
+!tsconfig*.json

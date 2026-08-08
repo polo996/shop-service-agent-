@@ -1,0 +1,33 @@
+default_company: 中通快递
+delivery_time: 1-3个工作日发货，一般3-7天送达
+description: 专注高品质生活用品
+faq:
+- answer: 下单后1-3个工作日内发货，默认发顺丰快递。满99元包邮。
+  question: 什么时候发货
+- answer: 7天无理由退货（需商品完好），质量问题我们承担运费。联系客服获取退货地址。
+  question: 如何退货
+- answer: 未发货的订单可以修改地址，请联系客服并提供订单号和新地址。
+  question: 怎么修改订单地址
+- answer: 一般发货后3-7天送达，具体以物流为准。新疆西藏等偏远地区可能稍长。
+  question: 多久能收到
+- answer: 暂不支持货到付款，支持支付宝、微信、花呗、信用卡支付。
+  question: 是否支持货到付款
+- answer: 您好，请提供订单号，我帮您查看物流详情并联系快递公司核实签收情况。如果是快递问题，我们会尽快给您补发或退款。
+  question: 包裹显示签收但我没收到
+- answer: 非常抱歉给您带来不好的体验！衣服褪色属于质量问题，我们承担来回运费。请您拍照发给客服，核实后立即为您办理退货退款或换货。洗涤时建议冷水轻柔模式、深色衣服单独洗涤，避免使用含漂白成分的洗涤剂。
+  question: 我买的衣服褪色了怎么办
+free_shipping_min: '99'
+logo_url: ''
+name: 我的淘宝店
+no_return_items: ''
+offline_reply: 您好，现在是非工作时间，客服会在明天9点后回复您。紧急问题请留言。
+online: 09:00-22:00
+refund_policy: ''
+refund_timeline: 收到退货后3个工作日内退款
+regions_unsupported: ''
+return_shipping_buyer: 商品完好，7天无理由退货，买家承担运费
+return_shipping_seller: 商品有质量问题，卖家承担全部运费
+seven_day_return: true
+shipping: ''
+shop: ''
+work_hours: ''
